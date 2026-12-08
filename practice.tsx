@@ -17,15 +17,22 @@ export function Flashcards({ cards, reviews, onReview }: { cards: Card[]; review
   const [motion, setMotion] = useState<'got' | 'again' | ''>('')
   const [offset, setOffset] = useState(0)
   const [done, setDone] = useState(0)
+  const [xpPop, setXpPop] = useState<number | null>(null)
   const start = useRef<number | null>(null)
   const skipClick = useRef(false)
   const timeout = useRef<number | undefined>(undefined)
+  const xpTimeout = useRef<number | undefined>(undefined)
   const card = queue[0]
   function rate(gotIt: boolean) {
     if (!card || motion || !flipped) return
     setMotion(gotIt ? 'got' : 'again')
     setOffset(0)
     onReview(card.id, gotIt)
+    if (gotIt) {
+      setXpPop(done + 1)
+      window.clearTimeout(xpTimeout.current)
+      xpTimeout.current = window.setTimeout(() => setXpPop(null), 1600)
+    }
     timeout.current = window.setTimeout(() => {
       setQueue(gotIt ? queue.slice(1) : [...queue.slice(1), card])
       if (gotIt) setDone(done + 1)
@@ -42,9 +49,12 @@ export function Flashcards({ cards, reviews, onReview }: { cards: Card[]; review
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
-  useEffect(() => () => window.clearTimeout(timeout.current), [])
+  useEffect(() => () => {
+    window.clearTimeout(timeout.current)
+    window.clearTimeout(xpTimeout.current)
+  }, [])
   return <div className="activity">
-    <div className="toolbar"><span>{done} mastered this round</span><span>{queue.length} due now</span></div>
+    <div className="toolbar flashcard-toolbar"><span>{done} mastered this round</span><span role="status" className="flashcard-reward">{xpPop !== null && <span className="xp" key={xpPop}><Zap size={14}/> +8 XP</span>}</span><span>{queue.length} due now</span></div>
     {card ? <>
       <button className={`flip-card ${motion}`} style={{ '--drag-x': `${offset}px` } as React.CSSProperties}
         onPointerDown={e => { if (!motion) { start.current = e.clientX; skipClick.current = false; e.currentTarget.setPointerCapture(e.pointerId) } }}
@@ -53,7 +63,6 @@ export function Flashcards({ cards, reviews, onReview }: { cards: Card[]; review
         onPointerUp={e => { const dx = start.current === null ? 0 : e.clientX - start.current; start.current = null; setOffset(0); if (Math.abs(dx) > 55 && flipped) { skipClick.current = true; rate(dx > 0) } }}
         onClick={() => { if (!skipClick.current && !motion) setFlipped(!flipped); skipClick.current = false }}>
         <span className="eyebrow">{flipped ? 'Answer' : 'Recall prompt'}</span><strong>{flipped ? card.back : card.front}</strong><span className="muted"><FlipHorizontal size={15}/> {flipped ? 'Tap to see prompt' : 'Tap to flip'}</span>
-        {motion === 'got' && <span className="xp floating">+8 XP</span>}
       </button>
       <div className="spread controls"><button className="button secondary" disabled={!flipped || !!motion} onClick={() => rate(false)}><ArrowLeft size={18}/> Review again</button><button className="button primary" disabled={!flipped || !!motion} onClick={() => rate(true)}>Got it <ArrowRight size={18}/></button></div>
       <p className="help" aria-live="polite">{motion === 'again' ? 'Tip: say the answer aloud. This card will come back in this round.' : 'Flip first, then swipe or use the left and right arrow keys.'}</p>
